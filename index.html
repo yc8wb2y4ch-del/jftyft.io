@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>金斧头银斧头：诚实的选择</title>
+    <link href="https://fonts.googleapis.com/css2?family=DotGothic16&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-dark: #121212;
+            --ui-bg: #2d2436;
+            --ui-border: #e0c0a0;
+            --text-color: #ffffff;
+            --highlight: #ffd54f;
+        }
+
+        body {
+            margin: 0;
+            background-color: var(--bg-dark);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            font-family: 'DotGothic16', sans-serif; 
+            overflow: hidden;
+            color: white;
+            user-select: none;
+        }
+
+        #game-container {
+            width: 960px;
+            height: 540px;
+            background-color: #000;
+            position: relative;
+            box-shadow: 0 0 60px rgba(0,0,0,0.8);
+            border: 4px solid var(--ui-border);
+            display: flex;
+            flex-direction: column;
+            image-rendering: pixelated; 
+            image-rendering: crisp-edges;
+        }
+
+        /* --- 场景层 --- */
+        #scene-layer {
+            flex: 1; 
+            height: 75%;
+            position: relative;
+            background-size: 960px 540px; 
+            background-position: 0 0;
+            background-repeat: no-repeat;
+            overflow: hidden;
+            border-bottom: 4px solid var(--ui-border);
+            background-color: #333;
+            transition: background-image 0.5s, background-color 1s;
+        }
+
+        /* --- 角色精灵 --- */
+        .character {
+            position: absolute;
+            width: auto;
+            z-index: 10;
+            filter: drop-shadow(4px 4px 0px rgba(0,0,0,0.3));
+            transition: all 0.5s ease-in-out, opacity 0.5s;
+            display: none; /* 默认隐藏 */
+        }
+
+        /* 玩家 (樵夫) */
+        #player-sprite {
+            height: 40%;
+            bottom: 12%;
+            left: 50%;
+            transform: translateX(-50%);
+        }
+        .player-walk {
+            animation: playerBobbing 1.5s infinite ease-in-out, movePath 8s linear forwards;
+        }
+        .player-chop {
+             animation: playerChopping 0.8s steps(2) 3;
+        }
+        .player-sad {
+            animation: playerSadWander 4s infinite ease-in-out;
+        }
+        .player-idle {
+             animation: playerBobbing 2s infinite ease-in-out;
+        }
+
+        /* 河神 */
+        #god-sprite {
+            height: 90%;
+            bottom: 10%;
+            left: 50%;
+            transform: translateX(-50%);
+            opacity: 0;
+        }
+        .god-appear {
+            animation: godFadeIn 2s forwards, godFloating 4s infinite ease-in-out;
+        }
+        .god-disappear {
+            animation: godFadeOut 2s forwards;
+        }
+        .god-angry {
+            filter: drop-shadow(4px 4px 0px rgba(0,0,0,0.3)) hue-rotate(240deg) brightness(0.8);
+        }
+         .god-disappointed {
+            filter: drop-shadow(4px 4px 0px rgba(0,0,0,0.3)) brightness(0.9) saturate(0.5);
+        }
+
+        /* 斧头 */
+        #axe-sprite {
+            position: absolute;
+            height: 15%;
+            display: none;
+            z-index: 12;
+            animation: fallAndSplash 1.5s ease-in forwards;
+        }
+
+        /* 特效层 */
+        #fx-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 9;
+            pointer-events: none;
+        }
+        .sparkle {
+            position: absolute;
+            width: 10px;
+            height: 10px;
+            background-color: white;
+            border-radius: 50%;
+            opacity: 0;
+            animation: sparkle-anim 1s ease-out infinite;
+        }
+        @keyframes sparkle-anim {
+            0% { transform: scale(0.5); opacity: 0; }
+            50% { transform: scale(1.2); opacity: 1; }
+            100% { transform: scale(0.5) translateY(-20px); opacity: 0; }
+        }
+
+        /* 动画定义 */
+        @keyframes playerBobbing { 0%, 100% { transform: translateX(-50%) translateY(0); } 50% { transform: translateX(-50%) translateY(-5px); } }
+        @keyframes movePath { from { left: -10%; } to { left: 45%; } }
+        @keyframes playerChopping { 
+            from { transform: translateX(-50%) rotate(0deg); } 
+            to { transform: translateX(-50%) rotate(15deg) translateY(-10px); } 
+        }
+        @keyframes fallAndSplash {
+            0% { display: block; left: 48%; bottom: 25%; transform: rotate(0deg); opacity: 1; }
+            40% { transform: rotate(180deg); }
+            100% { left: 55%; bottom: -5%; transform: rotate(360deg); opacity: 0; display:none; }
+        }
+        @keyframes playerSadWander {
+             0% { transform: translateX(-52%) rotate(-2deg); }
+            50% { transform: translateX(-48%) rotate(2deg); }
+            100% { transform: translateX(-52%) rotate(-2deg); }
+        }
+        @keyframes godFadeIn { from { opacity: 0; bottom: 0; } to { opacity: 1; bottom: 10%; } }
+        @keyframes godFadeOut { from { opacity: 1; bottom: 10%; } to { opacity: 0; bottom: 0; } }
+        @keyframes godFloating {
+            0%, 100% { transform: translateX(-50%) translateY(0); }
+            50% { transform: translateX(-50%) translateY(-15px); }
+        }
+
+        /* --- UI层 --- */
+        #ui-layer { height: 140px; background-color: var(--ui-bg); display: flex; padding: 10px 15px; box-sizing: border-box; gap: 15px; position: relative; flex-shrink: 0; z-index: 30; }
+        #portrait-frame { height: 100%; aspect-ratio: 1 / 1; background: #1a1520; border: 3px solid var(--ui-border); flex-shrink: 0; display: flex; justify-content: center; align-items: center; box-shadow: inset 0 0 10px rgba(0,0,0,0.6); border-radius: 4px; }
+        #portrait-img { width: 85%; height: 85%; object-fit: contain; }
+        #dialogue-area { flex-grow: 1; display: flex; flex-direction: column; position: relative; }
+        #name-tag { background-color: var(--highlight); color: #3e2723; padding: 4px 10px; border-radius: 2px; font-size: 16px; font-weight: bold; width: fit-content; margin-bottom: 5px; border: 1px solid #fff; letter-spacing: 1px; }
+        #text-content { font-size: 18px; line-height: 1.6; color: #f0f0f0; text-shadow: 2px 2px 0 #000; }
+        #choices-box { position: absolute; bottom: 0; right: 0; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; z-index: 20; }
+        .pixel-btn { background: #fff; color: #333; border: 2px solid #555; padding: 8px 16px; font-family: inherit; font-size: 16px; cursor: pointer; box-shadow: 0 4px 0 #333; text-align: right; border-radius: 0; transition: all 0.2s; min-width: 250px; }
+        .pixel-btn:hover { background: #ffeb3b; transform: translateY(-2px); border-color: #fbc02d; color: #000; }
+        #restart-btn-container { position: absolute; top: 0; right: 0; }
+        #restart-btn { background: transparent; border: none; color: #aaa; font-size: 24px; cursor: pointer; padding: 0; width: 30px; height: 30px; transition: all 0.2s; line-height: 1; font-family: sans-serif; }
+        #restart-btn:hover { color: #ff5252; transform: rotate(90deg); }
+        .next-indicator { position: absolute; bottom: 5px; right: 5px; width: 12px; height: 12px; background: #fff; clip-path: polygon(0 0, 0% 100%, 100% 50%); animation: blink 1s infinite; cursor: pointer; }
+        @keyframes blink { 0%,100% {opacity:1} 50% {opacity:0.3} }
+
+        .white-flash {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: white;
+            z-index: 100;
+            opacity: 0;
+            pointer-events: none;
+            animation: flash 1s ease-out;
+        }
+        @keyframes flash {
+            0% { opacity: 0; }
+            50% { opacity: 1; }
+            100% { opacity: 0; }
+        }
+
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div id="scene-layer">
+        <div id="fx-layer"></div>
+        <img id="player-sprite" class="character" src="">
+        <img id="god-sprite" class="character" src="">
+        <img id="axe-sprite" src="">
+        <div id="flash-overlay"></div>
+    </div>
+
+    <div id="ui-layer">
+        <div id="portrait-frame" style="visibility: hidden;">
+            <img id="portrait-img" src="">
+        </div>
+
+        <div id="dialogue-area">
+            <div id="restart-btn-container">
+                <button id="restart-btn" onclick="restartGame()">↻</button>
+            </div>
+
+            <div id="name-tag">系统</div>
+            <div id="text-content">正在加载...</div>
+            <div id="choices-box"></div>
+            <div id="next-btn" class="next-indicator" style="display:none;"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+    function svgToUrl(svgStr) { return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgStr); }
+
+    /* --- 1. 资源 --- */
+    const svgBgClassroom = `<svg width="960" height="400" viewBox="0 0 960 400" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges"><rect width="960" height="400" fill="#a1d6e2"/><rect x="180" y="50" width="600" height="250" fill="#5d4037"/><rect x="200" y="70" width="560" height="210" fill="#385c3f"/><text x="480" y="180" font-family="'DotGothic16', sans-serif" font-size="60" fill="#fff" text-anchor="middle">金斧头银斧头</text><rect x="350" y="300" width="260" height="100" fill="#795548"/><rect x="330" y="300" width="300" height="20" fill="#5d4037"/></svg>`;
+    const svgBgCottage = `<svg width="960" height="400" viewBox="0 0 960 400" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges"><rect width="960" height="400" fill="#3c3f41"/><rect x="300" y="100" width="360" height="300" fill="#8d6e63"/><rect x="320" y="120" width="320" height="280" fill="#a1887f"/><path d="M280 100 L480 20 L680 100" fill="#6d4c41"/><rect x="420" y="180" width="120" height="150" fill="#455a64"/><rect x="430" y="190" width="100" height="130" fill="#1976d2" opacity="0.4"/><rect x="470" y="180" width="20" height="150" fill="#37474f"/><rect x="420" y="250" width="120" height="20" fill="#37474f"/><rect x="100" y="250" width="150" height="150" fill="#5d4037"/><rect x="120" y="270" width="110" height="40" fill="#4e342e"/><rect x="120" y="330" width="110" height="40" fill="#4e342e"/><rect x="700" y="300" width="100" height="100" fill="#4e342e"/><rect x="720" y="280" width="60" height="40" fill="#f44336"/><rect x="720" y="280" width="60" height="5" fill="#c62828"/><rect x="745" y="240" width="10" height="40" fill="#795548"/></svg>`;
+    const svgBgForestPath = `<svg width="960" height="400" viewBox="0 0 960 400" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges"><rect width="960" height="400" fill="#b2dfdb"/><g><rect x="50" y="150" width="40" height="250" fill="#6d4c41"/><path d="M10 200 L90 80 L170 200 Z" fill="#2e7d32"/><rect x="250" y="200" width="30" height="200" fill="#5d4037"/><path d="M200 250 L265 150 L330 250 Z" fill="#388e3c"/><rect x="700" y="100" width="50" height="300" fill="#795548"/><path d="M620 180 L725 30 L830 180 Z" fill="#4caf50"/></g><rect y="350" width="960" height="50" fill="#a1887f"/><path d="M0 400 L300 350 H660 L960 400" fill="#795548"/></svg>`;
+    const svgBgRiver = `<svg width="960" height="400" viewBox="0 0 960 400" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges"><rect width="960" height="400" fill="#81d4fa"/><rect x="0" y="280" width="960" height="120" fill="#4db6ac"/><path d="M0 380 Q240 340 480 380 T960 380" stroke="#fff" stroke-width="2" fill="none" opacity="0.5"/><path d="M0 350 Q240 390 480 350 T960 350" stroke="#fff" stroke-width="2" fill="none" opacity="0.4"/><rect x="380" y="150" width="80" height="250" fill="#8d6e63"/><path d="M300 200 L420 50 L540 200 Z" fill="#66bb6a"/></svg>`;
+
+    // --- MODIFICATION START ---
+    // Replaced svgTeacher with new SVG
+    const svgTeacher = `<svg width="100" height="100" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges"><path d="M24 4 H40 V16 H24 Z" fill="#2D1B17"/> <path d="M32 2 H36 V14 H34 V16 H32 Z" fill="#AA00FF"/><path d="M8 6 H22 V20 H8 Z" fill="#3E2723"/> <path d="M11 9 H19 V17 H11 Z" fill="#CE93D8"/><path d="M42 6 H56 V20 H42 Z" fill="#3E2723"/> <path d="M45 9 H53 V17 H45 Z" fill="#CE93D8"/><path d="M12 20 H52 V46 H48 V48 H16 V46 H12 Z" fill="#3E2723"/> <path d="M22 36 H42 V48 H22 Z" fill="#FFECB3"/><path d="M12 20 H52 V32 H14 V22 H12 Z" fill="#F8BBD0" opacity="0.6"/> <path d="M12 20 H52 V22 H12 Z" fill="#F8BBD0"/><rect x="16" y="32" width="12" height="10" fill="#263238"/> <rect x="17" y="33" width="10" height="8" fill="#00BCD4"/> <rect x="19" y="34" width="6" height="6" fill="#006064"/> <rect x="17" y="33" width="4" height="4" fill="#FFF"/><rect x="36" y="32" width="12" height="10" fill="#263238"/> <rect x="37" y="33" width="10" height="8" fill="#00BCD4"/> <rect x="39" y="34" width="6" height="6" fill="#006064"/> <rect x="37" y="33" width="4" height="4" fill="#FFF"/><rect x="31" y="44" width="2" height="2" fill="#F06292"/></svg>`;
+    
+    // Replaced svgPlayer with new villager SVG
+    const svgPlayer = `<svg width="100" height="100" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges"><rect x="26" y="18" width="12" height="12" fill="#FFCCBC"/><rect x="24" y="30" width="16" height="20" fill="#795548"/><rect x="26" y="50" width="4" height="10" fill="#3E2723"/><rect x="34" y="50" width="4" height="10" fill="#3E2723"/><rect x="40" y="30" width="4" height="20" fill="#A1887F"/><path d="M42 20 L50 10 L54 14 L46 24 Z" fill="#9E9E9E"/><rect x="28" y="22" width="2" height="2" fill="#000"/><rect x="34" y="22" width="2" height="2" fill="#000"/><rect x="30" y="26" width="4" height="2" fill="#000"/></svg>`;
+    
+    // Replaced svgPlayerWithAxe with villager + machete (as axe)
+    const wMachete = `<path d="M46 40 L46 20 Q56 10 56 30 Z" fill="#B0BEC5"/>`;
+    const svgPlayerWithAxe = svgPlayer.replace('</svg>', wMachete + '</svg>');
+    
+    // Replaced svgPlayerSad with base villager (new design has no sad variant)
+    const svgPlayerSad = svgPlayer;
+
+    // Added new head for player
+    const svgPlayerHead = `<svg width="100" height="100" viewBox="20 10 24 30" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges"><rect x="26" y="20" width="12" height="14" fill="#FFCCBC"/><rect x="24" y="16" width="16" height="6" fill="#8D6E63"/><rect x="29" y="25" width="2" height="2" fill="#000"/><rect x="35" y="25" width="2" height="2" fill="#000"/></svg>`;
+    // --- MODIFICATION END ---
+    
+    const svgRiverGod = `<svg width="100" height="100" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges"><path d="M12 50 H52 L58 64 H6 L12 50" fill="#80deea" opacity="0.7"/><path d="M16 28 H48 V64 H16 Z" fill="#e3f2fd"/><path d="M20 8 H44 V28 H20 Z" fill="#ffecb3"/><path d="M4 4 H60 V16 H4 Z" fill="#f5f5f5"/><path d="M26 18 h4 M34 18 h4" stroke="#6d4c41" stroke-width="2"/><path d="M28 24 Q32 26 36 24" stroke="#6d4c41" stroke-width="2" fill="none"/></svg>`;
+    const svgAxeIron = `<svg width="100" height="100" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges"><rect x="24" y="0" width="16" height="64" fill="#8d6e63"/><path d="M40 8 H56 V24 H40 Z" fill="#9e9e9e"/></svg>`;
+    const svgAxeGolden = `<svg width="100" height="100" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges"><rect x="24" y="0" width="16" height="64" fill="#fff9c4"/><path d="M40 8 H56 V24 H40 Z" fill="#ffeb3b"/><path d="M40 8 h16" stroke="#fbc02d" stroke-width="2"/><rect x="42" y="10" width="4" height="4" fill="#fffde7"/></svg>`;
+    const svgAxeSilver = `<svg width="100" height="100" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges"><rect x="24" y="0" width="16" height="64" fill="#e0e0e0"/><path d="M40 8 H56 V24 H40 Z" fill="#cfd8dc"/><path d="M40 8 h16" stroke="#90a4ae" stroke-width="2"/><rect x="42" y="10" width="4" height="4" fill="#fafafa"/></svg>`;
+    const svgGodHead = `<svg width="100" height="100" viewBox="20 4 24 28" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges"><path d="M20 8 H44 V28 H20 Z" fill="#ffecb3"/><path d="M4 4 H60 V16 H4 Z" fill="#f5f5f5"/><path d="M26 18 h4 M34 18 h4" stroke="#6d4c41" stroke-width="2"/><path d="M28 24 Q32 26 36 24" stroke="#6d4c41" stroke-width="2" fill="none"/></svg>`;
+
+
+    const assets = {
+        bg: { 
+            classroom: svgToUrl(svgBgClassroom),
+            cottage: svgToUrl(svgBgCottage),
+            forestPath: svgToUrl(svgBgForestPath),
+            river: svgToUrl(svgBgRiver)
+        },
+        character: {
+            teacher: svgToUrl(svgTeacher),
+            player: svgToUrl(svgPlayer),
+            playerWithAxe: svgToUrl(svgPlayerWithAxe),
+            playerSad: svgToUrl(svgPlayerSad),
+            god: svgToUrl(svgRiverGod),
+        },
+        item: {
+            ironAxe: svgToUrl(svgAxeIron),
+            goldenAxe: svgToUrl(svgAxeGolden),
+            silverAxe: svgToUrl(svgAxeSilver),
+        },
+        head: { 
+            // --- MODIFICATION START ---
+            teacher: svgToUrl(svgTeacher), 
+            player: svgToUrl(svgPlayerHead),
+            // --- MODIFICATION END ---
+            god: svgToUrl(svgGodHead),
+        }
+    };
+    
+    const sfx = {
+        chop: "Kuang!",
+        splash: "Plonk!",
+    };
+
+    /* --- 2. 剧情脚本 (优化版) --- */
+    const script = [
+        // 第一幕: 引入
+        { id: 1, name: "霓老师", head: assets.head.teacher, text: "同学们好！我是你们的霓老师。今天，我们要学习一则关于‘诚实’的寓言故事——《金斧头银斧头》。", bg: assets.bg.classroom, next: 2 },
+        { id: 2, name: "霓老师", head: assets.head.teacher, text: "但这一次，我们不只是听故事。你将亲自成为故事的主人公，一位勤劳的樵夫，去经历他所经历的一切，并做出你自己的选择。", bg: assets.bg.classroom, next: 3 },
+        { id: 3, name: "霓老师", head: assets.head.teacher, text: "你的每一个选择，都可能改变故事的结局。准备好了吗？让我们一起进入故事的世界吧！", bg: assets.bg.classroom, next: 4, action: "flash" },
+        
+        // 第二幕: 背景
+        { id: 4, name: "旁白", head: null, text: "你是一位贫穷但勤劳的樵夫。家里的生计，全都指望你砍柴换来的微薄收入。", bg: assets.bg.cottage, char: assets.character.player, anim: 'player-idle', next: 5 },
+        { id: 5, name: "旁白", head: null, text: "今天，你像往常一样，拿起了你那把赖以为生的铁斧头。它虽然陈旧，却是你最重要的工具。", bg: assets.bg.cottage, char: assets.character.playerWithAxe, anim: 'player-idle', next: 6 },
+        { id: 6, name: "旁白", head: null, text: "你穿过森林，来到河边，准备开始一天的工作。", bg: assets.bg.forestPath, char: assets.character.playerWithAxe, anim: 'player-walk', next: 7 },
+        
+        // 第三幕: 意外
+        { id: 7, name: "旁白", head: null, text: `你用力地砍着树...`, bg: assets.bg.river, char: assets.character.playerWithAxe, anim: 'player-chop', sfx: sfx.chop, next: 8, delay: 2500},
+        { id: 8, name: "旁白", head: null, text: `哎呀，不好！正当你用力砍柴时，你的手一滑，斧头脱手而出，掉进了湍急的河里！`, bg: assets.bg.river, char: assets.character.player, action: 'axeFall', sfx: sfx.splash, next: 9 },
+        { id: 9, name: "旁白", head: null, text: "这可是你唯一的工具啊！没有了斧头，你和家人的生活该怎么办？你无助地坐在河边，伤心地哭了起来。", bg: assets.bg.river, char: assets.character.playerSad, anim: 'player-sad', next: 10 },
+        
+        // 第四幕: 河神出现与抉择
+        { id: 10, name: "河神", head: assets.head.god, text: "年轻的樵夫，你为什么在这里哭泣？", bg: assets.bg.river, char: assets.character.playerSad, anim: 'player-idle', action: "godAppear", next: 11},
+        { id: 11, name: "你", head: assets.head.player, text: "尊敬的神明，我不小心把赖以为生的铁斧头掉进河里了。", bg: assets.bg.river, char: assets.character.playerSad, anim: 'player-idle', next: 12 },
+        { id: 12, name: "河神", head: assets.head.god, text: "原来是这样。年轻人，你先不要着急，我帮你找找看。", bg: assets.bg.river, char: assets.character.playerSad, anim: 'player-idle', action: "godSubmerge", next: 13 },
+        { id: 13, name: "河神", head: assets.head.god, text: "年轻人，你看，这把金光闪闪的金斧头，是你不小心掉的吗？", bg: assets.bg.river, char: assets.character.playerSad, anim: 'player-idle', action: "godReappear", item: assets.item.goldenAxe, choices: [
+            { txt: "不，这不是我的。", to: 20 }, // 诚实路线
+            { txt: "是！这就是我的！", to: 30 }  // 贪心结局
+        ]},
+        
+        // 诚实路线
+        { id: 20, name: "你", head: assets.head.player, text: "不，尊敬的河神。这不是我的斧头，我掉的是一把普通的铁斧头。", bg: assets.bg.river, char: assets.character.playerSad, anim: 'player-idle', next: 21 },
+        { id: 21, name: "河神", head: assets.head.god, text: "嗯，你真是个诚实的孩子。别动，我再下去帮你找找。", bg: assets.bg.river, char: assets.character.playerSad, anim: 'player-idle', action: "godSubmerge", next: 22 },
+        { id: 22, name: "河神", head: assets.head.god, text: "那么，这把亮晶晶的银斧头，是你的吗？", bg: assets.bg.river, char: assets.character.playerSad, anim: 'player-idle', action: "godReappear", item: assets.item.silverAxe, choices: [
+            { txt: "不，这把也不是我的。", to: 40 }, // 最好结局
+            { txt: "是的，就是这把！", to: 50 }   // 动摇结局
+        ]},
+        
+        // 结局一：贪婪的代价
+        { id: 30, name: "河神", head: assets.head.god, text: "你这说谎的年轻人！你的贪婪让我非常失望！", bg: assets.bg.river, char: assets.character.playerSad, anim: 'player-idle', action: "godAngry", next: 31 },
+        { id: 31, name: "河神", head: assets.head.god, text: "因为你的贪婪和不诚实，你不仅得不到这把金斧头，连你自己的铁斧头也别想拿回去了！", bg: assets.bg.river, char: assets.character.playerSad, anim: 'player-idle', next: 32 },
+        { id: 32, name: "旁白", head: null, text: "河水恢复了平静，仿佛什么都没发生过。你因为一时的贪念，永远地失去了自己唯一的工具。你懊悔不已，只能两手空空地回家。", bg: assets.bg.river, char: assets.character.playerSad, action: "godDisappear", next: 99, ending: "bad" },
+        
+        // 结局二：诚实的回报
+        { id: 40, name: "你", head: assets.head.player, text: "不，这把也不是我的。我的斧头就是一把又旧又普通的铁斧头。", bg: assets.bg.river, char: assets.character.playerSad, anim: 'player-idle', next: 41 },
+        { id: 41, name: "河神", head: assets.head.god, text: "你真是一个非常诚实的人！你的品德比金子和银子更加珍贵！", bg: assets.bg.river, char: assets.character.player, anim: 'player-idle', next: 42 },
+        { id: 42, name: "河神", head: assets.head.god, text: "为了奖励你的诚实，我决定把这三把斧头都送给你。收下吧，这是你应得的！", bg: assets.bg.river, char: assets.character.player, anim: 'player-idle', action: "giveAllAxes", next: 43 },
+        { id: 43, name: "旁白", head: null, text: "你不仅找回了自己的斧头，还得到了金斧头和银斧头。你的诚实为你带来了意想不到的收获。你满心欢喜地回家了。", bg: assets.bg.river, char: assets.character.player, action: "godDisappear", next: 99, ending: "good" },
+        
+        // 结局三：动摇的内心
+        { id: 50, name: "河神", head: assets.head.god, text: "唉……你一开始是诚实的，可惜没能坚持到底。", bg: assets.bg.river, char: assets.character.playerSad, anim: 'player-idle', action: "godDisappointed", next: 51 },
+        { id: 51, name: "河神", head: assets.head.god, text: "这把银斧头同样不是你的。真正的诚实，是不能有任何动摇的。", bg: assets.bg.river, char: assets.character.playerSad, anim: 'player-idle', next: 52 },
+        { id: 52, name: "河神", head: assets.head.god, text: "这是你的铁斧头，还给你。希望你能记住今天的教训：半途而废的诚实，并不能算是真正的美德。", bg: assets.bg.river, char: assets.character.playerSad, anim: 'player-idle', action: "giveBackIronAxe", next: 53 },
+        { id: 53, name: "旁白", head: null, text: "你拿回了自己的斧头，虽然没有损失，但也因为一念之差错过了嘉奖。你明白了，诚实需要从一而终的坚持。", bg: assets.bg.river, char: assets.character.player, anim: 'player-idle', action: "godDisappear", next: 99, ending: "neutral" },
+        
+        // 课程总结
+        { id: 99, name: "霓老师", head: assets.head.teacher, text: "欢迎回来，同学。你刚刚亲身体验了樵夫的抉择。", bg: assets.bg.classroom, action: "flash", next: 100 },
+        { id: 100, name: "霓老师", head: assets.head.teacher, text: "【根据结局显示文字】", bg: assets.bg.classroom, next: 101 },
+        { id: 101, name: "霓老师", head: assets.head.teacher, text: "希望通过这次特别的故事体验，大家都能将‘诚实’二字牢记在心。今天的课程就到这里，下课！", bg: assets.bg.classroom, choices: [{txt: "重新开始", to: 1}] }
+    ];
+
+    const endingText = {
+        good: "你坚持了诚实，最终获得了丰厚的回报。这告诉我们，诚实是一种宝贵的品德，它本身就是最珍贵的财富。",
+        bad: "你因为一时的贪婪而撒了谎，结果失去了一切。这个结局让我们深刻地明白，不诚实和贪婪最终只会带来惩罚和悔恨。",
+        neutral: "你开始时做出了正确的选择，但没能坚持到底。这提醒我们，真正的诚实，是需要我们时刻坚守的原则，不能有丝毫动摇和侥幸心理。"
+    };
+
+    /* --- 3. 游戏逻辑 --- */
+    const els = {
+        scene: document.getElementById('scene-layer'),
+        player: document.getElementById('player-sprite'),
+        god: document.getElementById('god-sprite'),
+        axe: document.getElementById('axe-sprite'),
+        flash: document.getElementById('flash-overlay'),
+        fxLayer: document.getElementById('fx-layer'),
+        portraitFrame: document.getElementById('portrait-frame'),
+        portrait: document.getElementById('portrait-img'),
+        name: document.getElementById('name-tag'),
+        text: document.getElementById('text-content'),
+        choices: document.getElementById('choices-box'),
+        next: document.getElementById('next-btn'),
+        box: document.getElementById('dialogue-area')
+    };
+
+    let typeInterval;
+    let currentEnding = "good";
+    window.restartGame = function() { render(1); }
+
+    function render(id) {
+        const node = script.find(s => s.id === id);
+        if (!node) return;
+
+        // 保存结局
+        if(node.ending) {
+            currentEnding = node.ending;
+        }
+
+        // 背景
+        if (node.bg) els.scene.style.backgroundImage = `url('${node.bg}')`;
+        
+        // 角色
+        if (node.char) {
+            els.player.style.display = 'block';
+            els.player.src = node.char;
+        } else {
+            // 如果节点没有定义char，则隐藏玩家角色（主要用于开头和结尾的课堂场景）
+            els.player.style.display = 'none';
+        }
+        // 如果节点没有定义任何与神相关的动作，则确保神是隐藏的
+        if (!node.action || !node.action.includes('god')) {
+            els.god.style.display = 'none';
+        }
+        
+        if (node.anim) {
+            els.player.className = `character ${node.anim}`;
+        }
+        
+        // 头像 & 名字
+        els.portraitFrame.style.visibility = node.head ? 'visible' : 'hidden';
+        if (node.head) els.portrait.src = node.head;
+        els.name.textContent = node.name;
+
+        // 清理旧状态
+        els.choices.innerHTML = '';
+        els.next.style.display = 'none';
+        els.god.classList.remove('god-angry', 'god-disappointed');
+        els.scene.style.backgroundColor = '';
+        els.fxLayer.innerHTML = '';
+
+        // 处理特殊动作
+        handleAction(node);
+
+        // 打字机效果
+        let textToDisplay = node.text;
+        if(id === 100) {
+            textToDisplay = endingText[currentEnding];
+        }
+        
+        els.text.textContent = '';
+        let i = 0;
+        clearInterval(typeInterval);
+        
+        const typeWriter = () => {
+            if (i < textToDisplay.length) {
+                els.text.textContent += textToDisplay.charAt(i);
+                if (node.sfx && i === 0) { // 简单音效
+                     // 可以在这里加真实音效，目前用文字代替
+                }
+                i++;
+                typeInterval = setTimeout(typeWriter, 40);
+            } else {
+                showControls(node);
+            }
+        };
+
+        const skipTyping = () => {
+            clearTimeout(typeInterval);
+            els.text.textContent = textToDisplay;
+            showControls(node);
+            els.box.onclick = null;
+            if(node.next && !node.choices) {
+                 els.box.onclick = () => render(node.next);
+            }
+        };
+
+        els.box.onclick = skipTyping;
+        
+        if (node.delay) {
+            setTimeout(typeWriter, node.delay);
+        } else {
+            typeWriter();
+        }
+    }
+    
+    function handleAction(node) {
+        switch(node.action) {
+            case 'flash':
+                els.flash.innerHTML = '<div class="white-flash"></div>';
+                setTimeout(() => { els.flash.innerHTML = ''; }, 1000);
+                break;
+            case 'axeFall':
+                els.player.src = assets.character.player;
+                els.player.className = 'character';
+                els.axe.src = assets.item.ironAxe;
+                els.axe.style.display = 'block';
+                els.axe.className = '';
+                // 强制重启动画
+                void els.axe.offsetWidth; 
+                els.axe.className = 'fallAndSplash';
+                break;
+            case 'godAppear':
+                els.god.style.display = 'block';
+                els.god.src = assets.character.god;
+                els.god.className = 'character god-appear';
+                for(let i=0; i<15; i++) {
+                    const sparkle = document.createElement('div');
+                    sparkle.className = 'sparkle';
+                    sparkle.style.left = `${Math.random() * 40 + 30}%`;
+                    sparkle.style.bottom = `${Math.random() * 30 + 20}%`;
+                    sparkle.style.animationDelay = `${Math.random() * 2}s`;
+                    els.fxLayer.appendChild(sparkle);
+                }
+                break;
+            case 'godDisappear':
+                els.god.className = 'character god-disappear';
+                break;
+             case 'godSubmerge':
+                els.god.className = 'character god-disappear';
+                els.player.style.opacity = 0.5;
+                break;
+             case 'godReappear':
+                els.god.style.display = 'block';
+                if(node.item === assets.item.goldenAxe) {
+                     els.god.src = svgToUrl(svgRiverGod.replace('</svg>', `<image href="${assets.item.goldenAxe}" x="0" y="30" width="30" height="30" /> </svg>`));
+                } else if(node.item === assets.item.silverAxe) {
+                     els.god.src = svgToUrl(svgRiverGod.replace('</svg>', `<image href="${assets.item.silverAxe}" x="0" y="30" width="30" height="30" /> </svg>`));
+                }
+                els.god.className = 'character god-appear';
+                els.player.style.opacity = 1;
+                break;
+            case 'godAngry':
+                 els.god.classList.add('god-angry');
+                 els.scene.style.backgroundColor = '#5c4341';
+                 break;
+            case 'godDisappointed':
+                 els.god.classList.add('god-disappointed');
+                 els.scene.style.backgroundColor = '#6e7a79';
+                 break;
+            case 'giveAllAxes':
+                const allAxes = svgRiverGod.replace('</svg>', `
+                    <image href="${assets.item.goldenAxe}" x="0" y="30" width="30" height="30" />
+                    <image href="${assets.item.silverAxe}" x="-15" y="35" width="30" height="30" />
+                    <image href="${assets.item.ironAxe}" x="15" y="35" width="30" height="30" />
+                </svg>`);
+                els.god.src = svgToUrl(allAxes);
+                break;
+            case 'giveBackIronAxe':
+                 els.god.src = svgToUrl(svgRiverGod.replace('</svg>', `<image href="${assets.item.ironAxe}" x="0" y="30" width="30" height="30" /> </svg>`));
+                break;
+        }
+    }
+
+    function showControls(node) {
+        if (node.choices) {
+            els.choices.innerHTML = '';
+            node.choices.forEach(c => {
+                let btn = document.createElement('button');
+                btn.className = 'pixel-btn';
+                btn.innerHTML = c.txt;
+                btn.onclick = (e) => {
+                    e.stopPropagation();
+                    render(c.to);
+                };
+                els.choices.appendChild(btn);
+            });
+        } else if (node.next) {
+            els.next.style.display = 'block';
+            els.box.onclick = () => render(node.next);
+        }
+    }
+    
+    window.onload = () => render(1);
+
+</script>
+</body>
+</html>
